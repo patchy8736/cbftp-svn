@@ -242,5 +242,14 @@ int main() {
     assert(d.status == Status::DONE);
   }
 
+  // abort allowed only while the job is still running
+  assert(canAbort(Status::POLLING));
+  assert(canAbort(Status::DOWNLOADING));
+  assert(!canAbort(Status::DONE));
+  assert(!canAbort(Status::FAILED));
+  assert(!canAbort(Status::ABORTED));
+  assert(isTerminal(Status::ABORTED));
+  assert(!isTerminal(Status::DOWNLOADING));
+
   return 0;
 }

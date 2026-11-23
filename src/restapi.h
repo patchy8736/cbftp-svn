@@ -69,6 +69,7 @@ private:
   void handleGatherJobPost(RestApiCallback* cb, int connrequestid, const http::Request& request);
   void handleGatherJobsGet(RestApiCallback* cb, int connrequestid, const http::Request& request);
   void handleGatherJobGet(RestApiCallback* cb, int connrequestid, const http::Request& request);
+  void handleGatherJobAbort(RestApiCallback* cb, int connrequestid, const http::Request& request);
   void handleSpreadJobReset(RestApiCallback* cb, int connrequestid, const http::Request& request);
   void handleSpreadJobAbort(RestApiCallback* cb, int connrequestid, const http::Request& request);
   void handleSiteSectionsGet(RestApiCallback* cb, int connrequestid, const http::Request& request);

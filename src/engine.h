@@ -67,6 +67,7 @@ public:
   JobStartResult newTransferJobFXP(const std::string& srcsite, const std::shared_ptr<FileList>& srcfilelist, const std::string& srcfile, const std::string& dstsite, const std::shared_ptr<FileList>& dstfilelist, const std::string& dstfile);
   JobStartResult newTransferJobFXP(const std::string& srcsite, const Path& srcpath, const std::string& srcsection, const std::string& srcfile, const std::string& dstsite, const Path& dstpath, const std::string& dstsection, const std::string& dstfile);
   JobStartResult newGatherJob(const std::string& release, const std::string& section, const std::list<std::string>& sources, const Path& dstpath);
+  bool abortGatherJob(const std::shared_ptr<GatherJob>& gj);
   void removeSiteFromRace(const std::shared_ptr<Race> &, const std::string &);
   void removeSiteFromAllRunningSpreadJobs(const std::string& site);
   void removeSiteFromRaceDeleteFiles(const std::shared_ptr<Race>& race, const std::string& site, bool allfiles, bool deleteoncomplete);

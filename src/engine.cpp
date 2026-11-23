@@ -2410,6 +2410,17 @@ JobStartResult Engine::newGatherJob(const std::string& release, const std::strin
   return JobStartResult(id, infomessages);
 }
 
+bool Engine::abortGatherJob(const std::shared_ptr<GatherJob>& gj) {
+  if (!gj->canAbort()) return false;
+  // downloaded files stay on disk; only the running transfers are cancelled
+  for (const std::shared_ptr<TransferJob>& tj : gj->markAborted()) {
+    abortTransferJob(tj);
+  }
+  currentgatherjobs.remove(gj);
+  global->getEventLog()->log("Engine", "Gather job aborted: " + gj->getName());
+  return true;
+}
+
 std::shared_ptr<GatherJob> Engine::getGatherJob(const std::string& name) const {
   std::shared_ptr<GatherJob> found;
   for (std::list<std::shared_ptr<GatherJob>>::const_iterator it = allgatherjobs.begin(); it != allgatherjobs.end(); ++it) {

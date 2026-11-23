@@ -974,6 +974,7 @@ RestApi::RestApi() : nextrequestid(0), notifyoncurrentrequest(false) {
   endpoints["/gatherjobs"]["POST"] = &RestApi::handleGatherJobPost;
   endpoints["/gatherjobs"]["GET"] = &RestApi::handleGatherJobsGet;
   endpoints["/gatherjobs/*"]["GET"] = &RestApi::handleGatherJobGet;
+  endpoints["/gatherjobs/*/abort"]["POST"] = &RestApi::handleGatherJobAbort;
   endpoints["/transferjobs"]["POST"] = &RestApi::handleTransferJobPost;
   endpoints["/transferjobs"]["GET"] = &RestApi::handleTransferJobsGet;
   endpoints["/transferjobs/*"]["GET"] = &RestApi::handleTransferJobGet;
@@ -1609,6 +1610,22 @@ void RestApi::handleGatherJobGet(RestApiCallback* cb, int connrequestid, const h
   std::string jsondump = j.dump(2);
   response.setBody(std::vector<char>(jsondump.begin(), jsondump.end()));
   response.addHeader("Content-Type", "application/json");
+  cb->requestHandled(connrequestid, response);
+}
+
+void RestApi::handleGatherJobAbort(RestApiCallback* cb, int connrequestid, const http::Request& request) {
+  Path path = request.getPath();
+  std::shared_ptr<GatherJob> gj = global->getEngine()->getGatherJob(path.level(1).toString());
+  if (!gj) {
+    cb->requestHandled(connrequestid, notFoundResponse());
+    return;
+  }
+  if (!global->getEngine()->abortGatherJob(gj)) {
+    cb->requestHandled(connrequestid, badRequestResponse("Gather job already finished: " + gj->getName(), 409));
+    return;
+  }
+  http::Response response(204);
+  response.appendHeader("Content-Length", "0");
   cb->requestHandled(connrequestid, response);
 }
 

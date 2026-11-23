@@ -41,6 +41,9 @@ public:
   bool isFinished() const;
   bool hasPendingRequests() const;
   void markDone();
+  bool canAbort() const;
+  // sets ABORTED, clears file transfer refs, returns the still-running transfers to cancel
+  std::list<std::shared_ptr<TransferJob>> markAborted();
   void start();
   void tick(Engine& engine);
   bool requestReady(void* service, int requestid) override;

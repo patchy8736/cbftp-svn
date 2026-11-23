@@ -88,12 +88,27 @@ std::string GatherJob::getStatusString() const {
     case gatherdecision::Status::DOWNLOADING: return "downloading";
     case gatherdecision::Status::DONE: return "done";
     case gatherdecision::Status::FAILED: return "failed";
+    case gatherdecision::Status::ABORTED: return "aborted";
   }
   return "unknown";
 }
 
 bool GatherJob::isFinished() const {
-  return status == gatherdecision::Status::DONE || status == gatherdecision::Status::FAILED;
+  return gatherdecision::isTerminal(status);
+}
+
+bool GatherJob::canAbort() const {
+  return gatherdecision::canAbort(status);
+}
+
+std::list<std::shared_ptr<TransferJob>> GatherJob::markAborted() {
+  std::list<std::shared_ptr<TransferJob>> running;
+  status = gatherdecision::Status::ABORTED;
+  for (std::map<std::string, FileState>::iterator it = files.begin(); it != files.end(); ++it) {
+    if (it->second.tj && !it->second.tj->isDone()) running.push_back(it->second.tj);
+    it->second.tj.reset();
+  }
+  return running;
 }
 
 bool GatherJob::hasPendingRequests() const {

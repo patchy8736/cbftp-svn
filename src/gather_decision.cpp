@@ -137,4 +137,12 @@ Decision decide(const Input& raw) {
   return d;
 }
 
+bool isTerminal(Status s) {
+  return s == Status::DONE || s == Status::FAILED || s == Status::ABORTED;
+}
+
+bool canAbort(Status s) {
+  return !isTerminal(s);
+}
+
 }

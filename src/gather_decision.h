@@ -39,7 +39,10 @@ struct Action {
   bool required;  // false for extras, which never gate DONE
 };
 
-enum class Status { POLLING, DOWNLOADING, DONE, FAILED };
+enum class Status { POLLING, DOWNLOADING, DONE, FAILED, ABORTED };
+
+bool isTerminal(Status s);
+bool canAbort(Status s);
 
 struct Decision {
   Status status;
