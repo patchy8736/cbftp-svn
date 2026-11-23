@@ -274,6 +274,7 @@ void GatherJob::tick(Engine& engine) {
     std::shared_ptr<SiteLogic> sl = global->getSiteLogicManager()->getSiteLogic(action.site);
     if (!sl) continue;
     const Path srcpath = sl->getSite()->getSectionPath(section) / release;
+    // in-memory flag of the source is ignored: gather always writes to disk so the CRC check reads a real file
     JobStartResult r = engine.newTransferJobDownload(action.site, srcpath, "", action.file, reldst, action.file);
     if (r) {
       FileState fs;
