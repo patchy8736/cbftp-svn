@@ -110,6 +110,7 @@ void GatherJob::start() {
 
 void GatherJob::pollSites() {
   for (const std::string& site : sources) {
+    if (deadsites.count(site)) continue;
     bool busy = false;
     for (const auto& p : pendingpolls) {
       if (p.second.site == site) busy = true;
@@ -170,7 +171,11 @@ void GatherJob::tick(Engine& engine) {
     bool ok = fs.tj->getStatus() == TRANSFERJOB_DONE;
     fs.tj.reset();
     if (!ok) {
-      it = files.erase(it);  // shortcut: a failed transfer is re-picked from any source; upgrade with source death handling (#17)
+      // source died or errored: drop its partial copy, skip the site, re-pick the file elsewhere
+      std::remove((reldst / it->first).toString().c_str());
+      deadsites.insert(fs.site);
+      global->getEventLog()->log("Gather", "Source " + fs.site + " failed on " + it->first + ", skipping it: " + release);
+      it = files.erase(it);
       continue;
     }
     fs.finished = true;
@@ -229,6 +234,7 @@ void GatherJob::tick(Engine& engine) {
     in.free_slots[site] = GATHER_SITE_SLOT_CAP - inflight[site];
   }
   in.crc_results = crcresults;
+  in.dead_sites = deadsites;
 
   gatherdecision::Decision d = gatherdecision::decide(in);
   if (d.status == gatherdecision::Status::DONE) {

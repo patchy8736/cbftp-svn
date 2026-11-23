@@ -183,5 +183,64 @@ int main() {
     assert(d.failed_file == "a.r00");
   }
 
+  // dead source is skipped: remaining sources serve the release
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.dead_sites = {"s1"};
+    in.free_slots = {{"s1", 5}, {"s2", 0}};
+    in.listings = {
+      {"s1", listing(true, {"a.r00", "a.r01"})},
+      {"s2", listing(true, {"a.r00", "a.r01"})},
+    };
+    Decision d = decide(in);
+    assert(d.status == Status::DOWNLOADING);
+    std::map<std::string, std::string> m = actionMap(d);
+    assert(m.size() == 2);
+    assert(m["a.r00"] == "s2" && m["a.r01"] == "s2");
+  }
+
+  // partial file whose source died restarts from another source holding it
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.crc_results = {{"a.r00", "s1", true}};
+    in.dead_sites = {"s1"};
+    in.listings = {
+      {"s1", listing(true, {"a.r00", "a.r01"})},
+      {"s2", listing(true, {"a.r00", "a.r01"})},
+    };
+    Decision d = decide(in);
+    assert(d.status == Status::DOWNLOADING);
+    std::map<std::string, std::string> m = actionMap(d);
+    assert(m.count("a.r00") == 0);
+    assert(m.count("a.r01") == 1 && m["a.r01"] == "s2");
+  }
+
+  // all sources dead before completion: job FAILS
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.dead_sites = {"s1", "s2"};
+    in.listings = {
+      {"s1", listing(true, {"a.r00", "a.r01"})},
+      {"s2", listing(true, {"a.r00", "a.r01"})},
+    };
+    Decision d = decide(in);
+    assert(d.status == Status::FAILED);
+    assert(d.actions.empty());
+  }
+
+  // all sources dead but already complete: still DONE
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.crc_results = {{"a.r00", "s1", true}, {"a.r01", "s1", true}};
+    in.dead_sites = {"s1"};
+    in.listings = {{"s1", listing(true, {"a.r00", "a.r01"})}};
+    Decision d = decide(in);
+    assert(d.status == Status::DONE);
+  }
+
   return 0;
 }

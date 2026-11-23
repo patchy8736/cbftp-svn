@@ -30,6 +30,7 @@ struct Input {
   std::map<std::string, SiteListing> listings;  // keyed by site name
   std::map<std::string, int> free_slots;        // free download slots per site
   std::vector<CrcResult> crc_results;           // latest result per file wins
+  std::set<std::string> dead_sites;             // offline or erroring for this job; never used again
 };
 
 struct Action {

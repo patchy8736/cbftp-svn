@@ -29,8 +29,15 @@ std::string pickSource(const std::string& file,
   return best;
 }
 
-Decision decide(const Input& in) {
+Decision decide(const Input& raw) {
   Decision d;
+
+  // dead sources are dropped from the listings, so they are never picked again
+  Input in = raw;
+  in.listings.clear();
+  for (const auto& entry : raw.listings) {
+    if (!raw.dead_sites.count(entry.first)) in.listings[entry.first] = entry.second;
+  }
 
   // latest CRC result per file decides validity; bad copies exclude their site
   std::map<std::string, bool> last_valid;
@@ -52,6 +59,13 @@ Decision decide(const Input& in) {
   }
   if (all_verified && in.nfo_present) {
     d.status = Status::DONE;
+    return d;
+  }
+
+  // every configured source dead and job not complete: nothing left to download from
+  if (!raw.listings.empty() && in.listings.empty()) {
+    d.status = Status::FAILED;
+    d.failed_file = in.sfv.empty() ? "" : in.sfv.front().name;
     return d;
   }
 

@@ -69,6 +69,7 @@ private:
   std::vector<gatherdecision::CrcResult> crcresults;
   std::map<std::string, FileState> files;
   std::map<std::string, PollView> views;
+  std::set<std::string> deadsites;  // sites that failed a transfer; skipped for the rest of the job
   std::map<std::pair<void*, int>, PendingPoll> pendingpolls;
   unsigned int ticks;
 };
