@@ -15,6 +15,7 @@ namespace gatherdecision {
 struct SiteListing {
   bool release_present;
   std::set<std::string> files;
+  bool pending = false;  // release shown but file list not loaded yet; may still serve files
 };
 
 struct CrcResult {

@@ -48,6 +48,7 @@ public:
 private:
   struct PollView {
     bool release_present = false;
+    bool files_loaded = false;
     std::set<std::string> files;
   };
   struct PendingPoll {

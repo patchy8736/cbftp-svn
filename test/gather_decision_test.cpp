@@ -162,5 +162,26 @@ int main() {
     assert(d.actions.empty());
   }
 
+  // CRC failure while another site's file list is still loading: wait, do not FAIL yet
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.crc_results = {{"a.r00", "s1", false}, {"a.r01", "s1", true}};
+    SiteListing s2 = listing(true, {});
+    s2.pending = true;
+    in.listings = {
+      {"s1", listing(true, {"a.r00", "a.r01"})},
+      {"s2", s2},
+    };
+    Decision d = decide(in);
+    assert(d.status != Status::FAILED);
+    assert(d.actions.empty());
+    // once s2 has loaded its list without the file, the job fails naming it
+    in.listings["s2"].pending = false;
+    d = decide(in);
+    assert(d.status == Status::FAILED);
+    assert(d.failed_file == "a.r00");
+  }
+
   return 0;
 }

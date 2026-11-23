@@ -152,6 +152,7 @@ bool GatherJob::requestReady(void* service, int requestid) {
         view.files.insert((*fit)->getName());
       }
     }
+    view.files_loaded = true;
   }
   return false;  // SiteLogic finishes the request
 }
@@ -223,6 +224,7 @@ void GatherJob::tick(Engine& engine) {
     gatherdecision::SiteListing listing;
     listing.release_present = views[site].release_present;
     listing.files = views[site].files;
+    listing.pending = views[site].release_present && !views[site].files_loaded;
     in.listings[site] = listing;
     in.free_slots[site] = GATHER_SITE_SLOT_CAP - inflight[site];
   }

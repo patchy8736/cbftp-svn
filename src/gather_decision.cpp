@@ -95,7 +95,11 @@ Decision decide(const Input& in) {
     const std::set<std::string>& bad = bad_sites[e.name];
     std::string site = pickSource(e.name, in.listings, in.free_slots, bad);
     if (site.empty()) {
-      if (!bad.empty()) {
+      bool maybe_more = false;  // a pending site may still serve a replacement copy
+      for (const auto& entry : in.listings) {
+        if (entry.second.pending && !bad.count(entry.first)) maybe_more = true;
+      }
+      if (!bad.empty() && !maybe_more) {
         d.status = Status::FAILED;
         d.failed_file = e.name;
         d.actions.clear();
