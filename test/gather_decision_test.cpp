@@ -242,6 +242,55 @@ int main() {
     assert(d.status == Status::DONE);
   }
 
+  // already-complete: all sfv CRCs valid and nfo present -> complete
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.crc_results = {{"a.r00", "local", true}, {"a.r01", "local", true}};
+    assert(isComplete(in));
+    Decision d = decide(in);
+    assert(d.status == Status::DONE);
+  }
+
+  // partial local dir (CRC missing for one file) -> not complete, downloads missing files
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.crc_results = {{"a.r00", "local", true}};
+    in.listings = {{"s1", listing(true, {"a.r00", "a.r01"})}};
+    assert(!isComplete(in));
+    Decision d = decide(in);
+    assert(d.status == Status::DOWNLOADING);
+    std::map<std::string, std::string> m = actionMap(d);
+    assert(m.size() == 1 && m["a.r01"] == "s1");
+  }
+
+  // bad local CRC or missing nfo or missing sfv -> not complete
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.crc_results = {{"a.r00", "local", true}, {"a.r01", "local", false}};
+    assert(!isComplete(in));
+    in.crc_results = {{"a.r00", "local", true}, {"a.r01", "local", true}};
+    in.nfo_present = false;
+    assert(!isComplete(in));
+    Input none;
+    none.nfo_present = true;
+    assert(!isComplete(none));
+  }
+
+  // all sources dead: failed file is the one whose transfer last failed
+  {
+    Input in = sfvInput();
+    in.nfo_present = true;
+    in.dead_sites = {"s1"};
+    in.last_failed_file = "a.r01";
+    in.listings = {{"s1", listing(true, {"a.r00", "a.r01"})}};
+    Decision d = decide(in);
+    assert(d.status == Status::FAILED);
+    assert(d.failed_file == "a.r01");
+  }
+
   // abort allowed only while the job is still running
   assert(canAbort(Status::POLLING));
   assert(canAbort(Status::DOWNLOADING));

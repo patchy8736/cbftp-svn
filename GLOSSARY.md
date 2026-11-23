@@ -48,6 +48,12 @@ _Avoid_: missed file
 Share of the release's files already present on a given site (any racer's uploads count).
 _Avoid_: progress, completeness
 
+### Gather
+
+**Gather job**:
+One API call for one release, downloading it from one or more source sites to local disk, each sfv file verified by CRC; complete only when sfv and nfo are present. Unlike a spread job it pulls to local disk, and unlike a transfer job it covers a whole release.
+_Avoid_: pull job, download job
+
 ### Transfers
 
 **In-memory transfer**:

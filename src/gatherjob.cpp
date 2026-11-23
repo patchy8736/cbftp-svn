@@ -1,6 +1,7 @@
 #include "gatherjob.h"
 
 #include <cstdio>
+#include <dirent.h>
 #include <fstream>
 #include <sstream>
 
@@ -115,6 +116,31 @@ bool GatherJob::hasPendingRequests() const {
   return !pendingpolls.empty();
 }
 
+bool GatherJob::isLocallyComplete() const {
+  DIR* dir = opendir(reldst.toString().c_str());
+  if (!dir) return false;
+  gatherdecision::Input in;
+  in.nfo_present = false;
+  std::string sfvname;  // lowest-named sfv, so the choice does not depend on readdir order
+  struct dirent* dent;
+  while ((dent = readdir(dir)) != nullptr) {
+    const std::string name = dent->d_name;
+    if (endsWithName(name, ".nfo")) in.nfo_present = true;
+    if (endsWithName(name, ".sfv") && (sfvname.empty() || name < sfvname)) sfvname = name;
+  }
+  closedir(dir);
+  if (sfvname.empty()) return false;
+  std::string sfvdata;
+  if (!readLocalFile((reldst / sfvname).toString(), sfvdata)) return false;
+  in.sfv = gathersfv::parseSfv(sfvdata);
+  for (const gathersfv::SfvEntry& e : in.sfv) {
+    std::string data;
+    bool valid = readLocalFile((reldst / e.name).toString(), data) && gathersfv::crc32(data) == e.crc;
+    in.crc_results.push_back({e.name, "local", valid});
+  }
+  return gatherdecision::isComplete(in);
+}
+
 void GatherJob::markDone() {
   status = gatherdecision::Status::DONE;
 }
@@ -188,6 +214,7 @@ void GatherJob::tick(Engine& engine) {
     if (!ok) {
       // source died or errored: drop its partial copy, skip the site, re-pick the file elsewhere
       std::remove((reldst / it->first).toString().c_str());
+      lastfailedfile = it->first;
       deadsites.insert(fs.site);
       global->getEventLog()->log("Gather", "Source " + fs.site + " failed on " + it->first + ", skipping it: " + release);
       it = files.erase(it);
@@ -250,6 +277,7 @@ void GatherJob::tick(Engine& engine) {
   }
   in.crc_results = crcresults;
   in.dead_sites = deadsites;
+  in.last_failed_file = lastfailedfile;
 
   gatherdecision::Decision d = gatherdecision::decide(in);
   if (d.status == gatherdecision::Status::DONE) {

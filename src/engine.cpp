@@ -2395,8 +2395,8 @@ JobStartResult Engine::newGatherJob(const std::string& release, const std::strin
   unsigned int id = nextid++;
   std::shared_ptr<GatherJob> gj = std::make_shared<GatherJob>(id, release, section, sources, dstpath);
   allgatherjobs.push_back(gj);
-  if (FileSystem::fileExists(dstpath / release)) {
-    // shortcut: presence-based already-complete check, upgrade to CRC verification of the local copy
+  if (gj->isLocallyComplete()) {
+    // partial local copies fall through and download the missing files
     gj->markDone();
     logAndAppendInfo(infomessages, "Gather job already present locally, done: " + release);
   }

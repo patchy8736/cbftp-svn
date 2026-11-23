@@ -29,6 +29,17 @@ std::string pickSource(const std::string& file,
   return best;
 }
 
+bool isComplete(const Input& in) {
+  if (in.sfv.empty() || !in.nfo_present) return false;
+  std::map<std::string, bool> last_valid;  // latest CRC result per file wins
+  for (const CrcResult& r : in.crc_results) last_valid[r.file] = r.valid;
+  for (const gathersfv::SfvEntry& e : in.sfv) {
+    auto it = last_valid.find(e.name);
+    if (it == last_valid.end() || !it->second) return false;
+  }
+  return true;
+}
+
 Decision decide(const Input& raw) {
   Decision d;
 
@@ -51,13 +62,9 @@ Decision decide(const Input& raw) {
     return it != last_valid.end() && it->second;
   };
 
-  bool all_verified = !in.sfv.empty();
   std::set<std::string> sfv_names;
-  for (const gathersfv::SfvEntry& e : in.sfv) {
-    sfv_names.insert(e.name);
-    if (!verified(e.name)) all_verified = false;
-  }
-  if (all_verified && in.nfo_present) {
+  for (const gathersfv::SfvEntry& e : in.sfv) sfv_names.insert(e.name);
+  if (isComplete(raw)) {
     d.status = Status::DONE;
     return d;
   }
@@ -65,7 +72,12 @@ Decision decide(const Input& raw) {
   // every configured source dead and job not complete: nothing left to download from
   if (!raw.listings.empty() && in.listings.empty()) {
     d.status = Status::FAILED;
-    d.failed_file = in.sfv.empty() ? "" : in.sfv.front().name;
+    if (!in.last_failed_file.empty()) {
+      d.failed_file = in.last_failed_file;
+    }
+    else {
+      d.failed_file = in.sfv.empty() ? "" : in.sfv.front().name;
+    }
     return d;
   }
 

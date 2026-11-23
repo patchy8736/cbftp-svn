@@ -31,6 +31,7 @@ struct Input {
   std::map<std::string, int> free_slots;        // free download slots per site
   std::vector<CrcResult> crc_results;           // latest result per file wins
   std::set<std::string> dead_sites;             // offline or erroring for this job; never used again
+  std::string last_failed_file;                 // file whose transfer last failed; named when every source is dead
 };
 
 struct Action {
@@ -58,5 +59,9 @@ std::string pickSource(const std::string& file,
                        const std::set<std::string>& excluded);
 
 Decision decide(const Input& in);
+
+// True when every sfv entry has a latest CRC result that is valid and nfo is present.
+// An empty sfv is never complete.
+bool isComplete(const Input& in);
 
 }

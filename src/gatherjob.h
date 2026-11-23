@@ -40,6 +40,8 @@ public:
   std::string getStatusString() const;
   bool isFinished() const;
   bool hasPendingRequests() const;
+  // true when the local release dir passes the decision core's DONE rule (sfv CRCs and nfo)
+  bool isLocallyComplete() const;
   void markDone();
   bool canAbort() const;
   // sets ABORTED, clears file transfer refs, returns the still-running transfers to cancel
@@ -68,6 +70,7 @@ private:
   Path reldst;  // dstpath + release folder, where the files land
   gatherdecision::Status status;
   std::string failedfile;
+  std::string lastfailedfile;  // file whose transfer most recently failed
   std::vector<gathersfv::SfvEntry> sfv;
   std::vector<gatherdecision::CrcResult> crcresults;
   std::map<std::string, FileState> files;
