@@ -21,6 +21,8 @@
 #include "transfermanager.h"
 #include "race.h"
 #include "racemath.h"
+#include "gatherjob.h"
+#include "filesystem.h"
 #include "siterace.h"
 #include "skiplist.h"
 #include "eventlog.h"
@@ -1997,6 +1999,17 @@ std::list<std::shared_ptr<TransferJob> >::const_iterator Engine::getTransferJobs
 }
 
 void Engine::tick(int message) {
+  for (std::list<std::shared_ptr<GatherJob>>::iterator it = currentgatherjobs.begin(); it != currentgatherjobs.end();) {
+    std::shared_ptr<GatherJob> gj = *it;
+    gj->tick(*this);
+    // a finished job stays alive until its pending listing callbacks have returned
+    if (gj->isFinished() && !gj->hasPendingRequests()) {
+      it = currentgatherjobs.erase(it);
+    }
+    else {
+      ++it;
+    }
+  }
   if (startnextprepared && getNextPreparedRaceStarterTimeout() != 0) {
     nextpreparedtimeremaining -= POKEINTERVAL;
     if (nextpreparedtimeremaining <= 0) {
@@ -2356,6 +2369,70 @@ void Engine::rotateTransferJobsHistory() {
     if ((*it)->isDone() && currenttransferjobs.find(*it) == currenttransferjobs.end()) {
       pendingtransfers.erase(*it);
       it = alltransferjobs.erase(it);
+    }
+    else {
+      ++it;
+    }
+  }
+}
+
+JobStartResult Engine::newGatherJob(const std::string& release, const std::string& section, const std::list<std::string>& sources, const Path& dstpath) {
+  std::list<std::string> infomessages;
+  if (release.empty()) {
+    return jobStartErrorLogged("Gather job skipped due to missing release name.", infomessages);
+  }
+  if (section.empty()) {
+    return jobStartErrorLogged("Gather job skipped due to missing section name.", infomessages);
+  }
+  if (sources.empty()) {
+    return jobStartErrorLogged("Gather job skipped due to no source sites.", infomessages);
+  }
+  for (const std::string& site : sources) {
+    if (!global->getSiteLogicManager()->getSiteLogic(site)) {
+      return jobStartErrorLogged("Bad site name: " + site, infomessages);
+    }
+  }
+  unsigned int id = nextid++;
+  std::shared_ptr<GatherJob> gj = std::make_shared<GatherJob>(id, release, section, sources, dstpath);
+  allgatherjobs.push_back(gj);
+  if (FileSystem::fileExists(dstpath / release)) {
+    // shortcut: presence-based already-complete check, upgrade to CRC verification of the local copy
+    gj->markDone();
+    logAndAppendInfo(infomessages, "Gather job already present locally, done: " + release);
+  }
+  else {
+    currentgatherjobs.push_back(gj);
+    gj->start();
+    checkStartPoke();
+    logAndAppendInfo(infomessages, "Starting gather job: " + release);
+  }
+  rotateGatherJobsHistory();
+  return JobStartResult(id, infomessages);
+}
+
+std::shared_ptr<GatherJob> Engine::getGatherJob(const std::string& name) const {
+  std::shared_ptr<GatherJob> found;
+  for (std::list<std::shared_ptr<GatherJob>>::const_iterator it = allgatherjobs.begin(); it != allgatherjobs.end(); ++it) {
+    if ((*it)->getName() == name) found = *it;  // latest job with this name wins
+  }
+  return found;
+}
+
+std::list<std::shared_ptr<GatherJob>>::const_iterator Engine::getGatherJobsBegin() const {
+  return allgatherjobs.begin();
+}
+
+std::list<std::shared_ptr<GatherJob>>::const_iterator Engine::getGatherJobsEnd() const {
+  return allgatherjobs.end();
+}
+
+void Engine::rotateGatherJobsHistory() {
+  if (maxtransferjobshistory == -1 || allgatherjobs.size() <= (unsigned int)maxtransferjobshistory) {
+    return;
+  }
+  for (std::list<std::shared_ptr<GatherJob>>::iterator it = allgatherjobs.begin(); it != allgatherjobs.end() && allgatherjobs.size() > (unsigned int)maxtransferjobshistory;) {
+    if ((*it)->isFinished() && !(*it)->hasPendingRequests() && currentgatherjobs.find(*it) == currentgatherjobs.end()) {
+      it = allgatherjobs.erase(it);
     }
     else {
       ++it;

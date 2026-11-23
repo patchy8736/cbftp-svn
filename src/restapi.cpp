@@ -22,6 +22,7 @@
 #include "file.h"
 #include "filelist.h"
 #include "filelistdata.h"
+#include "gatherjob.h"
 #include "globalcontext.h"
 #include "loadmonitor.h"
 #include "localstorage.h"
@@ -970,6 +971,9 @@ RestApi::RestApi() : nextrequestid(0), notifyoncurrentrequest(false) {
   endpoints["/spreadjobs/*"]["GET"] = &RestApi::handleSpreadJobGet;
   endpoints["/spreadjobs/*/reset"]["POST"] = &RestApi::handleSpreadJobReset;
   endpoints["/spreadjobs/*/abort"]["POST"] = &RestApi::handleSpreadJobAbort;
+  endpoints["/gatherjobs"]["POST"] = &RestApi::handleGatherJobPost;
+  endpoints["/gatherjobs"]["GET"] = &RestApi::handleGatherJobsGet;
+  endpoints["/gatherjobs/*"]["GET"] = &RestApi::handleGatherJobGet;
   endpoints["/transferjobs"]["POST"] = &RestApi::handleTransferJobPost;
   endpoints["/transferjobs"]["GET"] = &RestApi::handleTransferJobsGet;
   endpoints["/transferjobs/*"]["GET"] = &RestApi::handleTransferJobGet;
@@ -1511,6 +1515,96 @@ void RestApi::handleSpreadJobGet(RestApiCallback* cb, int connrequestid, const h
   j["percentage_complete_average"] = spreadjob->getAverageCompletionPercentage();
   j["percentage_complete_best"] = spreadjob->getBestCompletionPercentage();
   j["sites_data"] = sitesdata;
+  http::Response response(200);
+  std::string jsondump = j.dump(2);
+  response.setBody(std::vector<char>(jsondump.begin(), jsondump.end()));
+  response.addHeader("Content-Type", "application/json");
+  cb->requestHandled(connrequestid, response);
+}
+
+void RestApi::handleGatherJobPost(RestApiCallback* cb, int connrequestid, const http::Request& request) {
+  nlohmann::json jsondata = getJsonFromBody(request);
+  auto releaseit = jsondata.find("release");
+  if (releaseit == jsondata.end()) {
+    cb->requestHandled(connrequestid, badRequestResponse("Missing key: release"));
+    return;
+  }
+  auto sectionit = jsondata.find("section");
+  if (sectionit == jsondata.end()) {
+    cb->requestHandled(connrequestid, badRequestResponse("Missing key: section"));
+    return;
+  }
+  auto sourcesit = jsondata.find("sources");
+  if (sourcesit == jsondata.end() || !sourcesit->is_array()) {
+    cb->requestHandled(connrequestid, badRequestResponse("Missing key: sources (array of site names)"));
+    return;
+  }
+  std::list<std::string> sources;
+  for (auto it = sourcesit->begin(); it != sourcesit->end(); ++it) {
+    sources.push_back(*it);
+  }
+  Path dstpath = global->getLocalStorage()->getDownloadPath();
+  auto destit = jsondata.find("destination");
+  if (destit != jsondata.end()) {
+    dstpath = Path(destit->get<std::string>());
+  }
+  JobStartResult result = global->getEngine()->newGatherJob(*releaseit, *sectionit, sources, dstpath);
+  cb->requestHandled(connrequestid, jobStartResponse(result));
+}
+
+void RestApi::handleGatherJobsGet(RestApiCallback* cb, int connrequestid, const http::Request& request) {
+  nlohmann::json joblist = nlohmann::json::array();
+  bool filterstatus = request.hasQueryParam("status");
+  bool filtername = request.hasQueryParam("name");
+  std::string statusstr = request.getQueryParamValue("status");
+  std::string namestr = request.getQueryParamValue("name");
+  std::list<std::shared_ptr<GatherJob>>::const_iterator it;
+  for (it = global->getEngine()->getGatherJobsBegin(); it != global->getEngine()->getGatherJobsEnd(); ++it) {
+    if ((filterstatus && (*it)->getStatusString() != statusstr) ||
+        (filtername && !util::wildcmp(namestr.c_str(), (*it)->getName().c_str())))
+    {
+      continue;
+    }
+    nlohmann::json j;
+    j["id"] = (*it)->getId();
+    j["name"] = (*it)->getName();
+    j["section"] = (*it)->getSection();
+    j["status"] = (*it)->getStatusString();
+    joblist.push_back(j);
+  }
+  http::Response response(200);
+  std::string jsondump = joblist.dump(2);
+  response.setBody(std::vector<char>(jsondump.begin(), jsondump.end()));
+  response.addHeader("Content-Type", "application/json");
+  cb->requestHandled(connrequestid, response);
+}
+
+void RestApi::handleGatherJobGet(RestApiCallback* cb, int connrequestid, const http::Request& request) {
+  std::string name = Path(request.getPath()).baseName();
+  std::shared_ptr<GatherJob> gj = global->getEngine()->getGatherJob(name);
+  if (!gj) {
+    cb->requestHandled(connrequestid, notFoundResponse());
+    return;
+  }
+  nlohmann::json j;
+  j["id"] = gj->getId();
+  j["name"] = gj->getName();
+  j["section"] = gj->getSection();
+  j["sources"] = gj->getSources();
+  j["destination"] = gj->getDstPath().toString();
+  j["status"] = gj->getStatusString();
+  j["failed_file"] = gj->getFailedFile();
+  j["sfv_entries"] = gj->getSfv().size();
+  nlohmann::json files = nlohmann::json::array();
+  for (const auto& f : gj->getFiles()) {
+    nlohmann::json fj;
+    fj["file"] = f.first;
+    fj["site"] = f.second.site;
+    fj["downloading"] = f.second.tj != nullptr;
+    fj["verified"] = f.second.verified;
+    files.push_back(fj);
+  }
+  j["files"] = files;
   http::Response response(200);
   std::string jsondump = j.dump(2);
   response.setBody(std::vector<char>(jsondump.begin(), jsondump.end()));
