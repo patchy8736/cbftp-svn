@@ -31,7 +31,11 @@ bool LocalUpload::engage(TransferMonitor* tm, int localtransferid, const Path& p
   init(tm, localtransferid, ftpconn, path, filename, ssl, false);
   state = LocalTransferState::LISTENING;
   sockid = interListen(ipv6 ? Core::AddressFamily::IPV6 : Core::AddressFamily::IPV4, ftpconn->getDataProxy());
-  return sockid != -1;
+  if (sockid == -1) {
+    deactivate();
+    return false;
+  }
+  return true;
 }
 
 void LocalUpload::reserve(TransferMonitor* tm) {

@@ -29,7 +29,11 @@ bool LocalMemoryUpload::engageStore(TransferMonitor* tm, int localtransferid, in
   filepos = 0;
   state = LocalTransferState::LISTENING;
   sockid = interListen(ipv6 ? Core::AddressFamily::IPV6 : Core::AddressFamily::IPV4, ftpconn->getDataProxy());
-  return sockid != -1;
+  if (sockid == -1) {
+    deactivate();
+    return false;
+  }
+  return true;
 }
 
 bool LocalMemoryUpload::beginSource() {

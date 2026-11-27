@@ -236,6 +236,12 @@ void TransferMonitor::engageDownload(
     }
     else {
       lt = global->getLocalStorage()->activeModeDownload(this, ipv6, ssl, conn);
+    }
+    if (!lt) {
+      lateDownloadFailure("No local ports available for active mode");
+      return;
+    }
+    if (!localfl) {
       storeid = static_cast<LocalDownload *>(lt)->getStoreId();
     }
   }
@@ -310,6 +316,10 @@ void TransferMonitor::engageUpload(
       }
     }
     lt = global->getLocalStorage()->activeModeUpload(this, spath, sfile, ipv6, ssl, conn);
+    if (!lt) {
+      lateUploadFailure("No local ports available for active mode");
+      return;
+    }
   }
   int maxsld = sld->getSite()->getMaxTransferTimeSeconds();
   int maxtime = tm->getMaxTransferTimeSeconds();
@@ -350,6 +360,10 @@ void TransferMonitor::startMemoryUpload() {
       }
     }
     lt = global->getLocalStorage()->activeModeMemoryUpload(this, storeid, ipv6, ssl, conn);
+    if (!lt) {
+      lateInMemoryFailure("No local ports available for active mode");
+      return;
+    }
   }
   int maxsld = sld->getSite()->getMaxTransferTimeSeconds();
   int maxtime = tm->getMaxTransferTimeSeconds();
@@ -437,6 +451,10 @@ void TransferMonitor::engageInMemory(
       }
     }
     lt = global->getLocalStorage()->activeModeDownload(this, ipv6, ssl, conn);
+    if (!lt) {
+      lateInMemoryFailure("No local ports available for active mode");
+      return;
+    }
     storeid = static_cast<LocalDownload *>(lt)->getStoreId();
     global->getLocalStorage()->reserveStoreContent(storeid, sf ? sf->getSize() : 0);
   }

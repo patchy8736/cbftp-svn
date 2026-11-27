@@ -31,7 +31,11 @@ bool LocalDownload::engage(TransferMonitor* tm, int localtransferid, const Path&
   sockid = -1;
   state = LocalTransferState::LISTENING;
   sockid = interListen(ipv6 ? Core::AddressFamily::IPV6 : Core::AddressFamily::IPV4, ftpconn->getDataProxy(), ftpconn->getSockId());
-  return sockid != -1;
+  if (sockid == -1) {
+    deactivate();
+    return false;
+  }
+  return true;
 }
 
 void LocalDownload::engage(TransferMonitor* tm, int localtransferid, int storeid, bool ipv6, const std::string& addr, int port, bool ssl, FTPConn* ftpconn) {
@@ -46,7 +50,11 @@ bool LocalDownload::engage(TransferMonitor* tm, int localtransferid, int storeid
   sockid = -1;
   state = LocalTransferState::LISTENING;
   sockid = interListen(ipv6 ? Core::AddressFamily::IPV6 : Core::AddressFamily::IPV4, ftpconn->getDataProxy(), ftpconn->getSockId());
-  return sockid != -1;
+  if (sockid == -1) {
+    deactivate();
+    return false;
+  }
+  return true;
 }
 
 void LocalDownload::reserve(TransferMonitor* tm) {
