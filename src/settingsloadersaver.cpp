@@ -230,6 +230,9 @@ void SettingsLoaderSaver::loadSettings() {
       bool listenall = !value.compare("true");
       global->getRemoteCommandHandler()->setListenAll(listenall);
     }
+    else if (!setting.compare("listencustomip")) {
+      global->getRemoteCommandHandler()->setListenCustomIP(value);
+    }
   }
   if (enable) {
     global->getRemoteCommandHandler()->setEnabled(true);
@@ -967,6 +970,9 @@ void SettingsLoaderSaver::saveSettings() {
   dfh->addOutputLine("RemoteCommandHandler", "notify=" + std::to_string(static_cast<int>(global->getRemoteCommandHandler()->getNotify())));
   if (global->getRemoteCommandHandler()->getListenAll()) {
     dfh->addOutputLine("RemoteCommandHandler", "listenall=true");
+  }
+  if (!global->getRemoteCommandHandler()->getListenCustomIP().empty()) {
+    dfh->addOutputLine("RemoteCommandHandler", "listencustomip=" + global->getRemoteCommandHandler()->getListenCustomIP());
   }
 
   if (global->getHTTPServer()->getEnabled()) {
