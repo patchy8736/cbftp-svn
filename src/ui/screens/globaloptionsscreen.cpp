@@ -1,5 +1,7 @@
 #include "globaloptionsscreen.h"
 
+#include <arpa/inet.h>
+
 #include "../../core/iomanager.h"
 #include "../../globalcontext.h"
 #include "../../remotecommandhandler.h"
@@ -31,6 +33,11 @@ enum class UdpEnable {
   PLAINTEXT,
   ENCRYPTED
 };
+
+bool isValidIPAddress(const std::string& address) {
+  unsigned char buf[sizeof(struct in6_addr)];
+  return inet_pton(AF_INET, address.c_str(), buf) == 1 || inet_pton(AF_INET6, address.c_str(), buf) == 1;
+}
 
 void setHistoryOptions(const std::shared_ptr<MenuSelectOptionTextArrow>& arrow, int selected, bool includelow = true) {
   if (includelow) {
@@ -152,8 +159,10 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
   std::shared_ptr<MenuSelectOptionTextArrow> listeningmode = mso.addTextArrow(y++, x, "listeningmode", "API listening mode:");
   listeningmode->addOption("Localhost", static_cast<int>(ListeningMode::LOCALHOST));
   listeningmode->addOption("All interfaces", static_cast<int>(ListeningMode::ALL));
-  ListeningMode listenmode = rch->getListenAll() ? ListeningMode::ALL : ListeningMode::LOCALHOST;
+  listeningmode->addOption("Custom IP", static_cast<int>(ListeningMode::CUSTOM_IP));
+  ListeningMode listenmode = rch->getListenAll() ? ListeningMode::ALL : (rch->getListenCustomIP().empty() ? ListeningMode::LOCALHOST : ListeningMode::CUSTOM_IP);
   listeningmode->setOption(static_cast<int>(listenmode));
+  mso.addStringField(y++, x, "listencustomip", "Custom IP:", rch->getListenCustomIP(), false, 52, 64);
   std::shared_ptr<MenuSelectOptionTextArrow> bell = mso.addTextArrow(y++, x, "udpbell", "Remote command bell:");
   bell->addOption("Disabled", static_cast<int>(RemoteCommandNotify::DISABLED));
   bell->addOption("Action requested", static_cast<int>(RemoteCommandNotify::ACTION_REQUESTED));
@@ -263,6 +272,16 @@ void GlobalOptionsScreen::initialize(unsigned int row, unsigned int col) {
 
 void GlobalOptionsScreen::redraw() {
   vv->clear();
+  std::shared_ptr<MenuSelectOptionElement> listencustomip = mso.getElement("listencustomip");
+  if (static_cast<ListeningMode>(std::static_pointer_cast<MenuSelectOptionTextArrow>(mso.getElement("listeningmode"))->getData()) == ListeningMode::CUSTOM_IP) {
+    listencustomip->show();
+  }
+  else {
+    listencustomip->hide();
+    if (mso.getElement(mso.getSelectionPointer()) == listencustomip) {
+      mso.setPointer(mso.getElement("listeningmode"));
+    }
+  }
   std::shared_ptr<MenuSelectOptionElement> disableencryption = mso.getElement("disableencryption");
   std::shared_ptr<MenuSelectOptionElement> enableencryption = mso.getElement("enableencryption");
   std::shared_ptr<MenuSelectOptionElement> changekey = mso.getElement("changekey");
@@ -375,6 +394,12 @@ bool GlobalOptionsScreen::keyPressed(unsigned int ch) {
       UdpEnable udpenable = UdpEnable::NO;
       bool tcpenable = false;
       bool reenablehttpserver = false;
+      ListeningMode listenmode = static_cast<ListeningMode>(std::static_pointer_cast<MenuSelectOptionTextArrow>(mso.getElement("listeningmode"))->getData());
+      std::string listencustomip = std::static_pointer_cast<MenuSelectOptionTextField>(mso.getElement("listencustomip"))->getData();
+      if (listenmode == ListeningMode::CUSTOM_IP && !isValidIPAddress(listencustomip)) {
+        ui->goInfo("Custom IP must be one valid IPv4 or IPv6 address. Settings not saved.");
+        return true;
+      }
       for(unsigned int i = 0; i < mso.size(); i++) {
         std::shared_ptr<MenuSelectOptionElement> msoe = mso.getElement(i);
         std::string identifier = msoe->getIdentifier();
@@ -420,16 +445,6 @@ bool GlobalOptionsScreen::keyPressed(unsigned int ch) {
           }
           else {
             rch->setEncrypted(udpenable == UdpEnable::ENCRYPTED);
-          }
-        }
-        else if (identifier == "listeningmode") {
-          ListeningMode listeningmode = static_cast<ListeningMode>(std::static_pointer_cast<MenuSelectOptionTextArrow>(msoe)->getData());
-          reenablehttpserver = (listeningmode == ListeningMode::ALL) != rch->getListenAll();
-          if (listeningmode == ListeningMode::LOCALHOST) {
-            rch->setListenAll(false);
-          }
-          else {
-            rch->setListenAll(true);
           }
         }
         else if (identifier == "udpport") {
@@ -525,6 +540,17 @@ bool GlobalOptionsScreen::keyPressed(unsigned int ch) {
         else if (identifier == "maxtransfertimeseconds") {
           global->getTransferManager()->setMaxTransferTimeSeconds(std::static_pointer_cast<MenuSelectOptionTextArrow>(msoe)->getData());
         }
+      }
+      // Localhost must not keep a stale IP, or the bind logic would treat it as Custom IP.
+      bool newlistenall = listenmode == ListeningMode::ALL;
+      if (listenmode == ListeningMode::LOCALHOST) {
+        listencustomip.clear();
+      }
+      if (newlistenall != rch->getListenAll() || listencustomip != rch->getListenCustomIP()) {
+        rch->setEnabled(false);
+        rch->setListenAll(newlistenall);
+        rch->setListenCustomIP(listencustomip);
+        reenablehttpserver = true;
       }
       rch->setEnabled(udpenable != UdpEnable::NO);
       if (reenablehttpserver && global->getHTTPServer()->getEnabled()) {
