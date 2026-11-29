@@ -15,7 +15,8 @@ enum class RemoteCommandNotify {
 
 enum class ListeningMode {
   LOCALHOST,
-  ALL
+  ALL,
+  CUSTOM_IP
 };
 
 class RemoteCommandHandler : private Core::EventReceiver {
