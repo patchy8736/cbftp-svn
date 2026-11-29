@@ -427,7 +427,7 @@ int IOManager::registerExternalFD(EventReceiver* er, int fd) {
   return sockid;
 }
 
-int IOManager::registerUDPServerSocket(EventReceiver* er, int port, AddressFamily addrfam, bool local) {
+int IOManager::registerUDPServerSocket(EventReceiver* er, int port, AddressFamily addrfam, bool local, const std::string& bindaddress) {
   struct addrinfo sock, *res;
   memset(&sock, 0, sizeof(sock));
   StringResult bindto = getAddressToBind(addrfam, SocketType::UDP);
@@ -446,6 +446,9 @@ int IOManager::registerUDPServerSocket(EventReceiver* er, int port, AddressFamil
   }
   if (!bindto.result.empty() && !local) {
     addr = bindto.result;
+  }
+  if (!bindaddress.empty()) {
+    addr = bindaddress;
   }
   sock.ai_socktype = SOCK_DGRAM;
   sock.ai_protocol = IPPROTO_UDP;

@@ -131,6 +131,8 @@ public:
    * @param port: The port to bind to
    * @param addrfam: The address family (IPv4 or IPv6) of the socket.
    * @param local: whether to listen for local connections only
+   * @param bindaddress: specific address to bind to, overrides local and the
+   *                     configured bind address when not empty
    * @return: a socket identifier
    *
    * Events are the same as for registerTCPServerSocket above.
@@ -138,7 +140,8 @@ public:
   int registerUDPServerSocket(EventReceiver* er,
                               int port,
                               AddressFamily addrfam = AddressFamily::IPV4,
-                              bool local = false);
+                              bool local = false,
+                              const std::string& bindaddress = "");
 
   /* Take over a previously registered socket with a new EventReceiver.
    * @param er: The new event receiver
