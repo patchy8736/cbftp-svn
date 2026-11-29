@@ -145,49 +145,32 @@ void RemoteCommandHandler::setNotify(RemoteCommandNotify notify) {
   this->notify = notify;
 }
 
-static std::vector<std::string> getLocalAddresses() {
-  std::vector<std::string> addresses;
-  struct ifaddrs *ifaddr, *ifa;
-  if (getifaddrs(&ifaddr) == -1) {
-    return addresses;
-  }
-  for (ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
-    if (ifa->ifa_addr == nullptr) {
-      continue;
-    }
-    int family = ifa->ifa_addr->sa_family;
-    if (family != AF_INET && family != AF_INET6) {
-      continue;
-    }
-    socklen_t len = (family == AF_INET) ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
-    char host[NI_MAXHOST];
-    if (getnameinfo(ifa->ifa_addr, len, host, NI_MAXHOST, nullptr, 0, NI_NUMERICHOST) == 0) {
-      addresses.push_back(host);
-    }
-  }
-  freeifaddrs(ifaddr);
-  return addresses;
-}
-
 void RemoteCommandHandler::connect() {
   int udpport = getUDPPort();
   std::string listeninterface = listenall ? "all interfaces" : "localhost";
   if (!listenall && !listencustomip.empty()) {
     // Custom IP: one socket of the family the address belongs to, same rule as the HTTPS API
-    std::vector<std::string> local = getLocalAddresses();
+    std::string customip = bindaddress::normalizeAddress(listencustomip);
+    std::vector<std::string> local = bindaddress::getLocalAddresses();
     Core::AddressFamily family = Core::AddressFamily::IPV4;
-    bindaddress::Result result = bindaddress::resolve(ListeningMode::CUSTOM_IP, listencustomip, family, local);
+    bindaddress::Result result = bindaddress::resolve(ListeningMode::CUSTOM_IP, customip, family, local);
     if (result.decision == bindaddress::Decision::SKIP) {
       family = Core::AddressFamily::IPV6;
-      result = bindaddress::resolve(ListeningMode::CUSTOM_IP, listencustomip, family, local);
+      result = bindaddress::resolve(ListeningMode::CUSTOM_IP, customip, family, local);
     }
     if (result.decision == bindaddress::Decision::REFUSE) {
-      global->getEventLog()->log("RemoteCommandHandler", "Custom IP " + listencustomip +
+      global->getEventLog()->log("RemoteCommandHandler", "Custom IP " + customip +
           " is not a local interface address, UDP API not started");
       return;
     }
+    if (family == Core::AddressFamily::IPV6 && !Core::IOManager::ipv6Enabled()) {
+      // Refuse without retry: the host has no IPv6, so the socket can never open
+      global->getEventLog()->log("RemoteCommandHandler", "Custom IP " + customip +
+          " is IPv6 but IPv6 is not enabled on this host, UDP API not started");
+      return;
+    }
     sockid = global->getIOManager()->registerUDPServerSocket(this, udpport, family, false, result.address);
-    listeninterface = listencustomip;
+    listeninterface = customip;
   }
   else {
     sockid = global->getIOManager()->registerUDPServerSocket(this, udpport, Core::AddressFamily::IPV4, !listenall);

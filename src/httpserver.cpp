@@ -12,31 +12,6 @@
 #include "httpconn.h"
 #include "remotecommandhandler.h"
 
-// Numeric addresses of all local interfaces, IPv6 in compact form
-static std::vector<std::string> getLocalAddresses() {
-  std::vector<std::string> addresses;
-  struct ifaddrs *ifaddr, *ifa;
-  if (getifaddrs(&ifaddr) == -1) {
-    return addresses;
-  }
-  for (ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
-    if (ifa->ifa_addr == nullptr) {
-      continue;
-    }
-    int family = ifa->ifa_addr->sa_family;
-    if (family != AF_INET && family != AF_INET6) {
-      continue;
-    }
-    socklen_t len = family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
-    char host[NI_MAXHOST];
-    if (getnameinfo(ifa->ifa_addr, len, host, NI_MAXHOST, nullptr, 0, NI_NUMERICHOST) == 0) {
-      addresses.push_back(Core::IOManager::compactIPv6Address(host));
-    }
-  }
-  freeifaddrs(ifaddr);
-  return addresses;
-}
-
 HTTPServer::HTTPServer() : enabled(false), port(DEFAULT_API_PORT), sockid4(-1), sockid6(-1) {
 
 }
@@ -55,7 +30,7 @@ int HTTPServer::getPort() const {
 
 void HTTPServer::setEnabled(bool enabled) {
   if (port != -1 && enabled && !this->enabled) {
-    bindListen();
+    enabled = bindListen();
   }
   else if (port != -1 && !enabled && this->enabled) {
     close();
@@ -72,22 +47,23 @@ void HTTPServer::setPort(int port) {
     return;
   }
   close();
-  bindListen();
+  enabled = bindListen();
 }
 
-void HTTPServer::bindListen() {
+// Returns false only if the API must not start (custom IP refused)
+bool HTTPServer::bindListen() {
   RemoteCommandHandler* rch = global->getRemoteCommandHandler();
   bool listenall = rch->getListenAll();
   std::string customip = rch->getListenCustomIP();
   if (!listenall && !customip.empty()) {
     // Custom IP mode: resolve per family, refuse to start if the address is not local
-    customip = Core::IOManager::compactIPv6Address(customip);
-    std::vector<std::string> locals = getLocalAddresses();
+    customip = bindaddress::normalizeAddress(customip);
+    std::vector<std::string> locals = bindaddress::getLocalAddresses();
     bindaddress::Result r4 = bindaddress::resolve(ListeningMode::CUSTOM_IP, customip, Core::AddressFamily::IPV4, locals);
     bindaddress::Result r6 = bindaddress::resolve(ListeningMode::CUSTOM_IP, customip, Core::AddressFamily::IPV6, locals);
     if (r4.decision == bindaddress::Decision::REFUSE) {
       global->getEventLog()->log("HTTPServer", "Custom IP " + customip + " is not a local interface address, API not started");
-      return;
+      return false;
     }
     if (r4.decision == bindaddress::Decision::BIND) {
       sockid4 = global->getIOManager()->registerTCPServerSocket(this, port, Core::AddressFamily::IPV4, false, r4.address);
@@ -95,8 +71,13 @@ void HTTPServer::bindListen() {
     if (r6.decision == bindaddress::Decision::BIND && Core::IOManager::ipv6Enabled()) {
       sockid6 = global->getIOManager()->registerTCPServerSocket(this, port, Core::AddressFamily::IPV6, false, r6.address);
     }
-    global->getEventLog()->log("HTTPServer", "Listening on " + customip + " TCP port " + std::to_string(port));
-    return;
+    if (sockid4 != -1 || sockid6 != -1) {
+      global->getEventLog()->log("HTTPServer", "Listening on " + customip + " TCP port " + std::to_string(port));
+    }
+    else {
+      global->getEventLog()->log("HTTPServer", "Failed to listen on " + customip + " TCP port " + std::to_string(port));
+    }
+    return true;
   }
   sockid4 = global->getIOManager()->registerTCPServerSocket(this, port, Core::AddressFamily::IPV4, !listenall);
   if (Core::IOManager::ipv6Enabled()) {
@@ -104,6 +85,7 @@ void HTTPServer::bindListen() {
   }
   std::string listeninterface = listenall ? "all interfaces" : "localhost";
   global->getEventLog()->log("HTTPServer", "Listening on " + listeninterface + " TCP port " + std::to_string(port));
+  return true;
 }
 
 void HTTPServer::close() {
