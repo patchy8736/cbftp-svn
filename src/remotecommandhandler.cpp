@@ -2,6 +2,12 @@
 
 #include <vector>
 #include <list>
+#include <ifaddrs.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+
+#include "bindaddress.h"
 
 #include "core/tickpoke.h"
 #include "core/iomanager.h"
@@ -139,12 +145,55 @@ void RemoteCommandHandler::setNotify(RemoteCommandNotify notify) {
   this->notify = notify;
 }
 
+static std::vector<std::string> getLocalAddresses() {
+  std::vector<std::string> addresses;
+  struct ifaddrs *ifaddr, *ifa;
+  if (getifaddrs(&ifaddr) == -1) {
+    return addresses;
+  }
+  for (ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
+    if (ifa->ifa_addr == nullptr) {
+      continue;
+    }
+    int family = ifa->ifa_addr->sa_family;
+    if (family != AF_INET && family != AF_INET6) {
+      continue;
+    }
+    socklen_t len = (family == AF_INET) ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+    char host[NI_MAXHOST];
+    if (getnameinfo(ifa->ifa_addr, len, host, NI_MAXHOST, nullptr, 0, NI_NUMERICHOST) == 0) {
+      addresses.push_back(host);
+    }
+  }
+  freeifaddrs(ifaddr);
+  return addresses;
+}
+
 void RemoteCommandHandler::connect() {
   int udpport = getUDPPort();
-  sockid = global->getIOManager()->registerUDPServerSocket(this, udpport, Core::AddressFamily::IPV4, !listenall);
+  std::string listeninterface = listenall ? "all interfaces" : "localhost";
+  if (!listenall && !listencustomip.empty()) {
+    // Custom IP: one socket of the family the address belongs to, same rule as the HTTPS API
+    std::vector<std::string> local = getLocalAddresses();
+    Core::AddressFamily family = Core::AddressFamily::IPV4;
+    bindaddress::Result result = bindaddress::resolve(ListeningMode::CUSTOM_IP, listencustomip, family, local);
+    if (result.decision == bindaddress::Decision::SKIP) {
+      family = Core::AddressFamily::IPV6;
+      result = bindaddress::resolve(ListeningMode::CUSTOM_IP, listencustomip, family, local);
+    }
+    if (result.decision == bindaddress::Decision::REFUSE) {
+      global->getEventLog()->log("RemoteCommandHandler", "Custom IP " + listencustomip +
+          " is not a local interface address, UDP API not started");
+      return;
+    }
+    sockid = global->getIOManager()->registerUDPServerSocket(this, udpport, family, false, result.address);
+    listeninterface = listencustomip;
+  }
+  else {
+    sockid = global->getIOManager()->registerUDPServerSocket(this, udpport, Core::AddressFamily::IPV4, !listenall);
+  }
   if (sockid >= 0) {
     connected = true;
-    std::string listeninterface = listenall ? "all interfaces" : "localhost";
     global->getEventLog()->log("RemoteCommandHandler", "Listening on " + listeninterface + " UDP port " + std::to_string(udpport));
   }
   else {
