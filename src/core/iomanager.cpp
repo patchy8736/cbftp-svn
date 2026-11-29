@@ -332,7 +332,7 @@ void IOManager::handleTCPNameResolution(SocketInfo& socketinfo) {
   return;
 }
 
-int IOManager::registerTCPServerSocket(EventReceiver* er, int port, AddressFamily addrfam, bool local) {
+int IOManager::registerTCPServerSocket(EventReceiver* er, int port, AddressFamily addrfam, bool local, const std::string& address) {
   struct addrinfo sock, *res;
   memset(&sock, 0, sizeof(sock));
   StringResult bindto = getAddressToBind(addrfam, SocketType::TCP_SERVER);
@@ -351,6 +351,9 @@ int IOManager::registerTCPServerSocket(EventReceiver* er, int port, AddressFamil
   }
   if (!bindto.result.empty() && !local) {
     addr = bindto.result;
+  }
+  if (!address.empty()) {
+    addr = address;
   }
   sock.ai_socktype = SOCK_STREAM;
   int returncode = getaddrinfo(addr.c_str(), std::to_string(port).c_str(), &sock, &res);
