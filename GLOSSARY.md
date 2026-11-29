@@ -63,3 +63,17 @@ _Avoid_: cache, RAM transfer
 **FXP**:
 Server-to-server transfer between two sites; data flows directly between the servers, never through the client.
 _Avoid_: site-to-site transfer
+
+### API
+
+**Localhost**:
+API listening mode where the API accepts connections only from the local machine.
+_Avoid_: local only, loopback mode
+
+**All interfaces**:
+API listening mode where the API accepts connections on every local network address.
+_Avoid_: public, open, 0.0.0.0
+
+**Custom IP**:
+API listening mode where the API accepts connections only on one chosen local IP address.
+_Avoid_: bind address, custom bind, subnet
