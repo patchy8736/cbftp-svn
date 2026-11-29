@@ -17,7 +17,7 @@ public:
   void setEnabled(bool enabled);
   void setPort(int port);
 private:
-  void bindListen();
+  bool bindListen();
   void close();
   void FDNew(int sockid, int newsockid) override;
   void FDFail(int sockid, const std::string& error) override;

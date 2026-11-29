@@ -15,7 +15,8 @@ enum class RemoteCommandNotify {
 
 enum class ListeningMode {
   LOCALHOST,
-  ALL
+  ALL,
+  CUSTOM_IP
 };
 
 class RemoteCommandHandler : private Core::EventReceiver {
@@ -29,6 +30,7 @@ private:
   bool connected;
   RemoteCommandNotify notify;
   bool listenall;
+  std::string listencustomip;
   void connect();
   void disconnect();
   void handleMessage(const std::string & message);
@@ -55,6 +57,8 @@ public:
   int getUDPPort() const;
   std::string getPassword() const;
   bool getListenAll() const;
+  std::string getListenCustomIP() const;
+  void setListenCustomIP(const std::string &);
   void setPassword(const std::string &);
   void setPort(int);
   RemoteCommandNotify getNotify() const;
