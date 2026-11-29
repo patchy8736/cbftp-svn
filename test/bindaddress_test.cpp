@@ -45,5 +45,20 @@ int main() {
   // No local addresses at all: custom IP cannot be local, refuse
   assert(bindaddress::resolve(ListeningMode::CUSTOM_IP, "192.168.1.10", AddressFamily::IPV4, {}).decision == Decision::REFUSE);
 
+  // Item 1: non-canonical IPv6 compacts before matching and binding
+  assert(bindaddress::normalizeAddress("fd00:0:0:0:0:0:0:10") == "fd00::10");
+  auto nc = bindaddress::resolve(ListeningMode::CUSTOM_IP, "FD00:0:0::10", AddressFamily::IPV6, local);
+  assert(nc.decision == Decision::BIND);
+  assert(nc.address == "fd00::10");
+
+  // Item 5: link-local with %scope matches local "fe80::1%eth0" (getnameinfo form) and binds with scope kept
+  std::vector<std::string> ll = {"fe80::1%eth0", "::1"};
+  auto scoped = bindaddress::resolve(ListeningMode::CUSTOM_IP, "fe80::1", AddressFamily::IPV6, ll);
+  assert(scoped.decision == Decision::BIND);
+  auto scoped2 = bindaddress::resolve(ListeningMode::CUSTOM_IP, "fe80::1%eth0", AddressFamily::IPV6, ll);
+  assert(scoped2.decision == Decision::BIND);
+  assert(scoped2.address == "fe80::1%eth0");
+  assert(bindaddress::resolve(ListeningMode::CUSTOM_IP, "fe80::2", AddressFamily::IPV6, ll).decision == Decision::REFUSE);
+
   return 0;
 }

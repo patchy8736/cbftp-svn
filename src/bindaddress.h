@@ -7,9 +7,16 @@
 #include "remotecommandhandler.h"
 
 // Pure bind-address resolver for the API listening mode. No sockets.
-// Local addresses are passed in by the caller.
+// Local addresses are passed in by the caller, or obtained with getLocalAddresses().
 
 namespace bindaddress {
+
+// Canonical numeric form of an address: IPv6 compacted, "%scope" suffix kept.
+// Non-IPv6 input is returned unchanged.
+std::string normalizeAddress(const std::string& address);
+
+// Numeric addresses of all local interfaces, normalized
+std::vector<std::string> getLocalAddresses();
 
 enum class Decision {
   BIND,   // bind the socket of the given family to Result::address
