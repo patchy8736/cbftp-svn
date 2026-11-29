@@ -85,7 +85,8 @@ RemoteCommandHandler::RemoteCommandHandler() :
   retrying(false),
   connected(false),
   notify(RemoteCommandNotify::DISABLED),
-  listenall(false)
+  listenall(false),
+  listencustomip("")
 {
 }
 
@@ -107,6 +108,14 @@ std::string RemoteCommandHandler::getPassword() const {
 
 bool RemoteCommandHandler::getListenAll() const {
   return listenall;
+}
+
+std::string RemoteCommandHandler::getListenCustomIP() const {
+  return listencustomip;
+}
+
+void RemoteCommandHandler::setListenCustomIP(const std::string & ip) {
+  listencustomip = ip;
 }
 
 void RemoteCommandHandler::setPassword(const std::string & newpass) {
